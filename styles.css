@@ -185,7 +185,9 @@ h1 + .card { margin-top: 18px; }
 
 /* Wine page: two tabs, and folded details */
 .winehead .bigglass { width: 95px; height: 150px; }
-.pagetabs { position: sticky; top: 0; z-index: 5; margin: 14px 0 0; padding-top: env(safe-area-inset-top); background: var(--bg); border-bottom: 1px solid var(--line); }
+/* Reaches both screen edges on purpose: Safari on iPhone only fills the strip behind the clock and battery when the stuck bar is full width. */
+.pagetabs { position: sticky; top: 0; z-index: 5; margin: 14px -24px 0; padding: calc(env(safe-area-inset-top) + 8px) 24px 1px; background: var(--bg); }
+.pagetabs::after { content: ""; position: absolute; left: 24px; right: 24px; bottom: 0; height: 1px; z-index: -1; background: var(--line); }
 .pagetabs button { margin-bottom: -1px; }
 .panel { display: flow-root; } .panel[hidden] { display: none; } /* keeps the space under the tabs when they are pinned */
 .panel > h2:first-child, .panel > .somm:first-child h2 { margin-top: 26px; }
@@ -200,6 +202,60 @@ h1 + .card { margin-top: 18px; }
 .sign::before, .sign::after { content: ""; position: absolute; left: 0; top: 7px; width: 16px; height: 1.5px; background: var(--accent); transition: transform .3s ease-out; }
 .sign::after { transform: rotate(90deg); } .open > button .sign::after { transform: none; }
 .inside { padding: 8px 0 14px; }
+
+/* Your verdict */
+.means { min-height: 30px; margin: 2px 0 26px; text-align: center; font-size: 20px; color: var(--accent); }
+.means.none { color: var(--soft); font-style: italic; font-size: 17px; }
+.again { margin: 0 0 32px; padding: 0; border: 0; min-width: 0; }
+.again legend { margin: 0 auto 10px; padding: 0; font-size: 20px; }
+.again div { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid #98a3ad; }
+.again button { min-height: 48px; transition: background-color .25s, color .25s; }
+.again button + button { border-left: 1px solid #98a3ad; }
+.again [aria-pressed=true] { background: var(--accent); color: #fff; }
+.journal { display: block; color: var(--soft); font-size: 17px; font-style: italic; }
+.journal textarea { display: block; width: 100%; min-height: 124px; margin-top: 8px; padding: 12px 14px; border: 1px solid #98a3ad; border-radius: 0; background: transparent; color: var(--ink); font-size: 20px; font-style: normal; line-height: 1.4; overflow: hidden; resize: none; -webkit-appearance: none; appearance: none; }
+.journal textarea:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.draft { margin-top: 6px; text-align: left; } .draft[hidden] { display: none; }
+
+/* Keep the details: boxed fields, like the journal box above them */
+.details .inside { display: flex; flex-direction: column; padding: 10px 0 22px; }
+.details .field { margin: 0 0 16px; }
+.details .field input { min-height: 48px; margin-top: 6px; padding: 9px 14px; border: 1px solid #98a3ad; }
+.details .field input:focus { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.details input::-webkit-date-and-time-value { text-align: left; } /* iPhones center dates */
+.details .two { gap: 0 16px; }
+.details .inside > :last-child { margin-bottom: 0 !important; }
+/* Did they work together? Three boxes, like "Would you buy it again?" */
+.details .ask { margin: 6px 0 10px; text-align: center; font-size: 20px; }
+.details .chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; border: 1px solid #98a3ad; }
+.details .chip { min-height: 48px; color: var(--ink); text-decoration: none; }
+.details .chip + .chip { border-left: 1px solid #98a3ad; }
+.details .chip[aria-pressed=true] { background: var(--accent); color: #fff; }
+/* The label photo comes first. It is the quickest way to remember a bottle. */
+.details .fold:first-child .inside > :last-child { order: -1; margin-bottom: 18px !important; }
+.details .fold:first-child .inside > .field { margin-bottom: 0; }
+.details .fold:first-child .inside > .field:first-child { margin-bottom: 16px; }
+.details .photo { max-height: 260px; }
+.details .file { flex: 1; justify-content: center; border-color: #98a3ad; }
+.details .link.danger { margin-top: 0; }
+
+/* Journal. Rows reach the screen edges and scroll sideways to uncover Remove */
+.swipehint { margin: 2px 0 0; }
+.entries { margin: 14px -24px 0; }
+.entry { display: flex; overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
+.entry::-webkit-scrollbar { display: none; }
+.entry .wine { flex: 0 0 100%; min-width: 0; padding: 14px 24px; scroll-snap-align: start; }
+.entry .wine small { padding-right: 0; }
+.entry .quote { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink); }
+.entry .remove { flex: 0 0 104px; background: #a3241c; color: #fff; scroll-snap-align: end; }
+.entry :focus-visible { outline-offset: -4px; }
+/* With a mouse there is nothing to swipe, so Remove stays in view */
+@media (hover: hover) and (pointer: fine) {
+  .swipehint { display: none; }
+  .entry { position: relative; overflow: visible; }
+  .entry .wine small { padding-right: 84px; }
+  .entry .remove { position: absolute; right: 24px; bottom: 4px; min-height: 44px; background: none; color: #a3241c; font-style: italic; }
+}
 
 /* Bottom bar and home header */
 #nav { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; padding-bottom: env(safe-area-inset-bottom); background: var(--bg); border-top: 1px solid var(--line); view-transition-name: nav; }

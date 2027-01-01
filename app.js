@@ -5,6 +5,7 @@ const SCALES = {
   tannin: ['Tannin (mouth-drying)', 'Silky', 'Grippy'], body: ['Body', 'Light, like water', 'Full, like cream'],
   finish: ['Finish', 'Gone quickly', 'Lingers'], complexity: ['Complexity', 'Simple', 'Many layers'],
 };
+const VERDICTS = ['Tap a star to rate it', 'Not for me', 'Just okay', 'I liked it', 'Really good', 'A favorite'];
 const BANDS = [['Light bodied', 0, 2.3], ['Medium bodied', 2.3, 3.7], ['Full bodied', 3.7, 9]];
 
 /* ---------- storage ---------- */
@@ -73,6 +74,7 @@ const glass = w => miniGlass(w, isTasted(w));
 const flavorName = key => { const [g, item] = key.split('.'); return item || FLAVORS[g]?.[0] || g; };
 const stars = n => '★'.repeat(n);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const day = d => new Date(d + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 const back = (href = '#/') => h('a', { class: 'back', href }, '‹ Back');
 const installed = () => navigator.standalone || matchMedia('(display-mode: standalone)').matches;
 const unsaved = () => Object.values(state.notes).filter(n => n.updated > state.lastBackup).length;
@@ -124,8 +126,8 @@ function reminder() {
   return canInstall && h('details', {}, h('summary', {}, 'Install this on your phone'),
     h('p', { class: 'soft' }, 'On iPhone: tap Share in Safari, then Add to Home Screen. On Android: open the browser menu, then Install app. Do this before writing notes: on iPhone, notes written in Safari do not move to the installed app by themselves.'));
 }
-// The bar at the bottom of the three main pages. It stays put while the pages change behind it.
-const NAV = [['', '#/', 'Wines', '<path d="M8 3.500h8c1.200 5-.2 9-4 9s-5.200-4-4-9zM12 12.500V20M8.500 20.500h7"/>'], ['roadmap', '#/roadmap', 'Roadmap', '<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7.500a3.500 3.500 0 0 0 0-7h-7a3.500 3.500 0 0 1 0-7H16"/>'], ['add', '#/add', 'Add a wine', '<path d="M12 5v14M5 12h14"/>']];
+// The bar at the bottom of the main pages. It stays put while the pages change behind it.
+const NAV = [['', '#/', 'Wines', '<path d="M8 3.500h8c1.200 5-.2 9-4 9s-5.200-4-4-9zM12 12.500V20M8.500 20.500h7"/>'], ['journal', '#/journal', 'Journal', '<path d="M7 3.500h11.500v17H7a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM8.500 3.500v17M11.500 8.500h4M11.500 12h4"/>'], ['roadmap', '#/roadmap', 'Roadmap', '<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7.500a3.500 3.500 0 0 0 0-7h-7a3.500 3.500 0 0 1 0-7H16"/>'], ['add', '#/add', 'Add a wine', '<path d="M12 5v14M5 12h14"/>']];
 const navBar = document.getElementById('nav');
 navBar.append(h('div', {}, NAV.map(([, href, name, art]) => h('a', { href, onclick: () => { if ((location.hash || '#/') === href) scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' }); } }, svg('0 0 24 24', art), name))));
 function drawNav(page) {
@@ -260,19 +262,50 @@ function wineView(id) {
   const about = h('div', { class: 'panel' }, sommNote(w), (w.flavors || []).length > 0 && h('ul', { class: 'expect', 'aria-label': 'Typical flavors' }, w.flavors.map(f => h('li', {}, icon(f.split('.')[0], true), flavorName(f)))),
     facts.length > 0 && h('section', { class: 'card', 'aria-label': 'What to expect' }, h('dl', {}, facts.flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, b)]))),
     whereSection(w), bottleSection(w, n, producerField.querySelector('input')));
-  const day = d => new Date(d + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  // Stars with their meaning, buy again, and a journal box that grows with the note.
+  const verdict = () => {
+    const means = h('p', { class: 'means', 'aria-live': 'polite' });
+    const answers = ['Yes', 'Maybe', 'No'].map(a => h('button', { onclick: () => change(n, { again: n.again === a ? undefined : a }) }, a));
+    const area = h('textarea', { value: n.notes || '', autocomplete: 'off', oninput: () => { change(n, { notes: area.value }); draw(); } });
+    const draft = h('button', { class: 'link draft', onclick: () => { area.value = noticed(); change(n, { notes: area.value }); draw(); area.focus(); } });
+    // A first line made from the ticked flavors. A group is only named when nothing inside it was ticked.
+    const noticed = () => {
+      const keys = [...new Set([...(n.smell || []), ...(n.taste || [])])];
+      const names = keys.filter(k => k.includes('.') || !keys.some(o => o.startsWith(k + '.'))).slice(0, 4).map(k => flavorName(k).toLowerCase().replace(' and ', ' & '));
+      return names.length ? `I noticed ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]}. ` : '';
+    };
+    const grow = () => { if (area.offsetParent) { area.style.height = 'auto'; area.style.height = `${area.scrollHeight + 2}px`; } };
+    const draw = () => {
+      const r = n.rating || 0, text = noticed();
+      means.textContent = VERDICTS[r]; means.classList.toggle('none', !r);
+      answers.forEach(b => b.setAttribute('aria-pressed', String(n.again === b.textContent)));
+      area.placeholder = !r ? 'What stood out?' : r < 3 ? 'What put you off?' : r === 3 ? 'What did you like? What was missing?' : 'What made it so good?';
+      draft.hidden = !text || !!area.value.trim(); draft.textContent = `Start with “${text.trim()}”`;
+      grow();
+    };
+    const el = h('div', { class: 'card verdict' }, rating(), means,
+      h('fieldset', { class: 'again' }, h('legend', {}, 'Would you buy it again?'), h('div', {}, answers)),
+      h('label', { class: 'journal' }, 'In your own words', area), draft);
+    draw();
+    new ResizeObserver(() => requestAnimationFrame(grow)).observe(area); // also runs when My notes is first shown
+    // Ticking a flavor higher up the page updates the suggested first line.
+    queueMicrotask(() => { draw(); el.closest('.panel')?.addEventListener('click', draw); });
+    return el;
+  };
+  const details = [
+    fold('The bottle', 'Producer, vintage, price, photo', () => [n.producer, n.vintage, n.price, n.region, n.hasPhoto && 'photo'], producerField, h('div', { class: 'two' }, field('vintage', 'Vintage', { inputmode: 'numeric' }), field('price', 'Price', { inputmode: 'decimal' })), field('region', 'Region'), photoBox),
+    fold('Food', 'What you ate, and did it work', () => [n.food, n.pairing], field('food', 'What you ate with it'), h('p', { class: 'ask' }, 'Did they work together?'), pick('pairing', ['Great match', 'Fine', 'Clashed'])),
+    fold('The moment', 'When, where, with whom', () => [n.date && day(n.date), n.place, n.company], dateField, field('place', 'Where'), field('company', 'With whom'))];
   const notes = h('div', { class: 'panel' },
     h('h2', {}, 'What do you notice?'), h('p', { class: 'soft center' }, 'Tick a group to see specific flavors.'), flavorList(),
     h('h2', {}, 'How does it feel?'), w.body && !w.isCustom ? h('p', { class: 'soft center' }, 'The small underline marks what is typical for this wine.') : null,
     h('div', { class: 'card' }, ['sweetness', 'acidity', ...(w.tannin || ['red', 'orange'].includes(w.type) ? ['tannin'] : []), 'body', 'finish', 'complexity'].map(scale)),
-    h('h2', {}, 'Your verdict'), h('div', { class: 'card' }, rating(), h('p', { class: 'ask' }, 'Would you buy it again?'), pick('again', ['Yes', 'Maybe', 'No']), field('notes', 'Notes', { area: true, placeholder: 'What stood out?' })),
+    h('h2', {}, 'Your verdict'), verdict(),
     h('h2', {}, 'Keep the details'),
-    fold('The bottle', 'Producer, vintage, price, photo', () => [n.producer, n.vintage, n.price, n.region, n.hasPhoto && 'photo'], producerField, h('div', { class: 'two' }, field('vintage', 'Vintage', { inputmode: 'numeric' }), field('price', 'Price', { inputmode: 'decimal' })), field('region', 'Region'), photoBox),
-    fold('Food', 'What you ate, and did it work', () => [n.food, n.pairing], field('food', 'What you ate with it'), h('p', { class: 'ask' }, 'Did they work together?'), pick('pairing', ['Great match', 'Fine', 'Clashed'])),
-    fold('The moment', 'When, where, with whom', () => [n.date && day(n.date), n.place, n.company], dateField, field('place', 'Where'), field('company', 'With whom')));
+    h('div', { class: 'details' }, details));
 
-  // Learning and writing are separate tabs. A wine you have tasted opens on your notes.
-  const panels = [about, notes]; let at = n.tasted ? 1 : 0;
+  // Learning and writing are separate tabs. A wine you have tasted, or opened from the journal, opens on your notes.
+  const panels = [about, notes]; let at = n.tasted || cameFrom === '#/journal' ? 1 : 0;
   notes.hidden = at === 0; about.hidden = at === 1;
   const holder = h('div', { class: 'lists' }, panels);
   const draw = () => tabs.forEach((b, i) => b.setAttribute('aria-pressed', String(i === at)));
@@ -318,6 +351,39 @@ async function shrink(file) {
     if (!out.startsWith('data:image/jpeg')) throw new Error('Could not convert photo');
     return out;
   } finally { URL.revokeObjectURL(url); }
+}
+
+/* ---------- journal ---------- */
+// Everything you can fill in, apart from the date, which the app sets by itself.
+const FILLED = ['tasted', 'rating', 'again', 'notes', 'producer', 'vintage', 'price', 'region', 'food', 'pairing', 'place', 'company', 'hasPhoto', ...Object.keys(SCALES)];
+const hasNotes = n => FILLED.some(k => typeof n[k] === 'string' ? n[k].trim() : n[k]) || ['smell', 'taste'].some(k => n[k]?.length);
+function journalView() {
+  // Wines taken off the list keep their notes, so they are shown here too.
+  const pages = Object.values(state.notes).filter(hasNotes).map(n => ({ n, w: wineById(n.id) })).filter(p => p.w).sort((a, b) => b.n.updated - a.n.updated);
+  const tasted = pages.filter(p => p.n.tasted).length;
+  return [h('header', { class: 'masthead' }, h('h1', {}, 'Journal'), pages.length > 0 && h('span', { class: 'soft' }, `${plural(pages.length, 'wine')}, ${tasted} tasted`)),
+    pages.length ? [h('p', { class: 'soft center swipehint' }, 'Swipe a wine left to remove it.'), h('div', { class: 'entries' }, pages.map(entry))] : h('p', { class: 'soft center' }, 'Nothing here yet. Taste a wine or write a note about one, and it will show up here.')];
+}
+function entry({ n, w }) {
+  const picked = new Set([...(n.smell || []), ...(n.taste || [])]);
+  const flavors = [...picked].filter(k => k.includes('.') || ![...picked].some(o => o.startsWith(k + '.'))).length;
+  const facts = [n.tasted ? (n.date ? day(n.date) : 'Tasted') : 'Not tasted yet', n.producer?.trim(), flavors && plural(flavors, 'flavor'), n.again && `buy again: ${n.again.toLowerCase()}`, !state.ids.includes(w.id) && 'not on your list'].filter(Boolean);
+  // Each row scrolls sideways to uncover Remove. Only one is open at a time, and tapping an open row closes it.
+  const close = el => el.scrollTo({ left: 0, behavior: calm() ? 'auto' : 'smooth' }), isOpen = el => el.scrollLeft > 10;
+  const row = h('div', { class: 'entry', ontouchstart: () => row.parentNode.querySelectorAll('.entry').forEach(o => { if (o !== row && isOpen(o)) close(o); }) },
+    h('a', { class: 'wine', href: `#/wine/${encodeURIComponent(w.id)}`, onclick: e => { if (isOpen(row)) { e.preventDefault(); close(row); } } }, menuLine(w,
+      n.rating ? h('span', { class: 'stars', role: 'img', 'aria-label': plural(n.rating, 'star') }, stars(n.rating)) : null, glass(w)),
+      h('small', {}, facts.join(', ')), n.notes?.trim() && h('small', { class: 'quote' }, `“${n.notes.trim()}”`)),
+    h('button', { class: 'remove', 'aria-label': `Remove ${w.name} from your journal`, onclick: () => eraseNotes(w) }, 'Remove'));
+  return row;
+}
+// Erases what you wrote about one wine. The wine itself stays where it is.
+async function eraseNotes(w) {
+  if (!confirm(`Remove ${w.name} from your journal? Your rating, flavors, notes and photo for this wine will be erased. This cannot be undone.`)) return;
+  await flush();
+  try { await write(['notes', 'photos'], t => { for (const s of ['notes', 'photos']) t.objectStore(s).delete(w.id); }); } catch (e) { return failed(e); }
+  delete state.notes[w.id];
+  render(true); toast(`${w.name} removed from your journal`);
 }
 
 /* ---------- add a wine ---------- */
@@ -416,16 +482,18 @@ async function importBackup(file) {
 }
 
 /* ---------- start ---------- */
-let listScroll = 0, roadScroll = 0, onList = false, cameFrom = '#/', lastPage = '';
+const KEEPS = ['roadmap', 'journal'];
+let listScroll = 0, pageScroll = 0, onList = false, cameFrom = '#/', lastPage = '';
 function render(keepScroll) {
   const [, page, id] = location.hash.split('/');
   const y = scrollY;
-  const views = { wine: () => wineView(decodeURIComponent(id || '')), add: addView, new: newView, backup: backupView, roadmap: roadmapView };
-  if (!views[page] || page === 'roadmap') { if (page === 'roadmap' && lastPage !== 'wine') roadScroll = 0; cameFrom = page === 'roadmap' ? '#/roadmap' : '#/'; }
+  const views = { wine: () => wineView(decodeURIComponent(id || '')), add: addView, new: newView, backup: backupView, roadmap: roadmapView, journal: journalView };
+  const kept = KEEPS.includes(page); // pages that remember their place while you look at a wine
+  if (!views[page] || kept) { if (kept && lastPage !== 'wine') pageScroll = 0; cameFrom = kept ? `#/${page}` : '#/'; }
   lastPage = page;
   app.replaceChildren(...(views[page] || listView)().flat().filter(Boolean));
   onList = !views[page]; drawNav(onList ? '' : page);
-  scrollTo(0, keepScroll === true ? y : onList ? listScroll : page === 'roadmap' ? roadScroll : 0);
+  scrollTo(0, keepScroll === true ? y : onList ? listScroll : kept ? pageScroll : 0);
 }
 // Fades from one page to the next. Older phones fade the new page in instead.
 function glide() {
@@ -435,7 +503,7 @@ function glide() {
   t.ready.catch(() => {}); // skipped when another page opens first, which is fine
 }
 history.scrollRestoration = 'manual';
-addEventListener('scroll', () => { if (onList && !location.hash.slice(2)) listScroll = scrollY; else if (lastPage === 'roadmap' && location.hash === '#/roadmap') roadScroll = scrollY; }, { passive: true });
+addEventListener('scroll', () => { if (onList && !location.hash.slice(2)) listScroll = scrollY; else if (KEEPS.includes(lastPage) && location.hash === `#/${lastPage}`) pageScroll = scrollY; }, { passive: true });
 addEventListener('hashchange', () => { flush(); glide(); });
 (async () => {
   try { db = await openDb(); await load(); }
